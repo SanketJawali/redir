@@ -102,19 +102,32 @@ jobs:
           ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
           ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
           IMAGE_TAG: ${{ github.sha }}
+          REDIR_ENV_SECRET_ID: ${{ vars.REDIR_ENV_SECRET_ID }}
         run: |
           set -euo pipefail
+
+          if [[ -z "$REDIR_ENV_SECRET_ID" ]]; then
+            echo "::error::Set the production REDIR_ENV_SECRET_ID variable to the Secrets Manager secret containing the redir environment file."
+            exit 1
+          fi
 
           image="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
           parameters="$(jq -nc \
             --arg region "$AWS_REGION" \
             --arg registry "$ECR_REGISTRY" \
+            --arg secret_id "$REDIR_ENV_SECRET_ID" \
             --arg image "$image" \
             '{commands: [
               "set -eu",
               "if ! command -v docker >/dev/null 2>&1; then if command -v dnf >/dev/null 2>&1; then dnf install -y docker; elif command -v yum >/dev/null 2>&1; then yum install -y docker; elif command -v apt-get >/dev/null 2>&1; then apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io; else echo No supported package manager found to install Docker >&2; exit 1; fi; fi",
               "systemctl enable --now docker",
               "aws ecr get-login-password --region \($region) | docker login --username AWS --password-stdin \($registry)",
+              "install -d -m 700 /opt/redir",
+              "chmod 700 /opt/redir",
+              "aws secretsmanager get-secret-value --region \($region) --secret-id \($secret_id|@sh) --query SecretString --output text > /opt/redir/.env.tmp",
+              "test -s /opt/redir/.env.tmp",
+              "chmod 600 /opt/redir/.env.tmp",
+              "mv /opt/redir/.env.tmp /opt/redir/.env",
               "docker pull \($image)",
               "docker rm -f redir || true",
               "docker run --detach --name redir --restart unless-stopped --env-file /opt/redir/.env -e JAVA_TOOL_OPTIONS=\"-XX:MaxRAMPercentage=70.0\" -p 8080:8080 \($image)",
