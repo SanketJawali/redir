@@ -10,7 +10,7 @@ import lombok.Setter;
 @Setter
 public class RegistrationReqDto {
     @NotBlank(message = "Name is required")
-    private String name;
+    private String username;
 
     @Email(message = "Invalid email format")
     @NotBlank(message = "Email is required")
