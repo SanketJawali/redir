@@ -112,6 +112,8 @@ jobs:
             --arg image "$image" \
             '{commands: [
               "set -eu",
+              "if ! command -v docker >/dev/null 2>&1; then if command -v dnf >/dev/null 2>&1; then dnf install -y docker; elif command -v yum >/dev/null 2>&1; then yum install -y docker; elif command -v apt-get >/dev/null 2>&1; then apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io; else echo No supported package manager found to install Docker >&2; exit 1; fi; fi",
+              "systemctl enable --now docker",
               "aws ecr get-login-password --region \($region) | docker login --username AWS --password-stdin \($registry)",
               "docker pull \($image)",
               "docker rm -f redir || true",
