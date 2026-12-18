@@ -131,18 +131,29 @@ jobs:
 
           status="Pending"
           for _ in $(seq 1 60); do
-            inv="$(aws ssm get-command-invocation \
+            status="$(aws ssm get-command-invocation \
               --command-id "$command_id" \
               --instance-id "$EC2_INSTANCE_ID" \
-              --output json 2>/dev/null || true)"
-            status="$(printf '%s' "${inv:-{}}" | jq -r '.Status // "Pending"')"
+              --query 'Status' \
+              --output text 2>/dev/null || true)"
+            if [[ -z "$status" || "$status" == "None" ]]; then
+              status="Pending"
+            fi
             case "$status" in
               Success)
-                printf '%s\n' "$inv" | jq '{Status, Stdout: .StandardOutputContent, Stderr: .StandardErrorContent}'
+                aws ssm get-command-invocation \
+                  --command-id "$command_id" \
+                  --instance-id "$EC2_INSTANCE_ID" \
+                  --query '{Status: Status, Stdout: StandardOutputContent, Stderr: StandardErrorContent}' \
+                  --output json
                 exit 0
                 ;;
               Failed|Cancelled|TimedOut|Undeliverable|Terminated)
-                printf '%s\n' "$inv" | jq '{Status, Stdout: .StandardOutputContent, Stderr: .StandardErrorContent}'
+                aws ssm get-command-invocation \
+                  --command-id "$command_id" \
+                  --instance-id "$EC2_INSTANCE_ID" \
+                  --query '{Status: Status, Stdout: StandardOutputContent, Stderr: StandardErrorContent}' \
+                  --output json
                 exit 1
                 ;;
             esac
