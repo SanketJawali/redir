@@ -7,13 +7,15 @@ import com.example.redir.models.User;
 import com.example.redir.repositories.UrlsRepository;
 import com.example.redir.repositories.UserRepository;
 import io.jsonwebtoken.JwtException;
-import org.springframework.stereotype.Service;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.net.URI;
+import java.time.Duration;
 
 @Service
 public class LinkServices {
@@ -21,16 +23,25 @@ public class LinkServices {
     private final JwtService jwtService;
     private final UserRepository userRepository;
     private final UrlsRepository urlsRepository;
+    private final CacheService cacheService;
+    private final Duration cacheTtl;
 
     public LinkServices(
             ShortCodeGeneratorService codeGenerator,
             JwtService jwtService,
             UserRepository userRepository,
-            UrlsRepository urlsRepository) {
+            UrlsRepository urlsRepository,
+            CacheService cacheService,
+            @Value("${app.cache.ttl-seconds}") long cacheTtlSeconds) {
+        if (cacheTtlSeconds <= 0) {
+            throw new IllegalArgumentException("Cache TTL must be greater than zero");
+        }
         this.codeGenerator = codeGenerator;
         this.jwtService = jwtService;
         this.userRepository = userRepository;
         this.urlsRepository = urlsRepository;
+        this.cacheService = cacheService;
+        this.cacheTtl = Duration.ofSeconds(cacheTtlSeconds);
     }
 
     public User getUserFromRequest(HttpServletRequest request) {
@@ -79,8 +90,14 @@ public class LinkServices {
     }
 
     public URI getLongUrl(String shortCode) {
-        return urlsRepository.findByShortUrl(shortCode)
-                .map(url -> URI.create(url.getLongUrl()))
+        String cachedLongUrl = cacheService.get(shortCode);
+        if (cachedLongUrl != null) {
+            return URI.create(cachedLongUrl);
+        }
+
+        Url url = urlsRepository.findByShortUrl(shortCode)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "URL not found"));
+        cacheService.set(shortCode, url.getLongUrl(), cacheTtl);
+        return URI.create(url.getLongUrl());
     }
 }
