@@ -10,6 +10,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/links")
 public class LinkController {
@@ -26,5 +28,10 @@ public class LinkController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(newLinkRes);
+    }
+
+    @GetMapping
+    public ResponseEntity<List<NewLinkResDto>> getUserShortUrls(HttpServletRequest request) {
+        return ResponseEntity.ok(linkServices.getUserShortLinks(request));
     }
 }

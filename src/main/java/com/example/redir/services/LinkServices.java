@@ -16,6 +16,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import java.net.URI;
 import java.time.Duration;
+import java.util.List;
 
 @Service
 public class LinkServices {
@@ -87,6 +88,18 @@ public class LinkServices {
         newLinkRes.setLongUrl(newUrl.getLongUrl());
 
         return newLinkRes;
+    }
+
+    public List<NewLinkResDto> getUserShortLinks(HttpServletRequest request) {
+        User user = getUserFromRequest(request);
+        return urlsRepository.findAllByCreator(user).stream()
+                .map(url -> {
+                    NewLinkResDto link = new NewLinkResDto();
+                    link.setShortUrl(url.getShortUrl());
+                    link.setLongUrl(url.getLongUrl());
+                    return link;
+                })
+                .toList();
     }
 
     public URI getLongUrl(String shortCode) {
