@@ -1,16 +1,71 @@
 services:
+  floci:
+    image: floci/floci:latest
+    container_name: floci
+    restart: unless-stopped
+    ports:
+      - "4566:4566"            # AWS CLI / SDK endpoint
+      - "6379-6399:6379-6399"  # ElastiCache Valkey TCP proxy range
+    environment:
+      FLOCI_DEFAULT_REGION: ap-southeast-2
+      FLOCI_SERVICES_DOCKER_NETWORK: redir-net
+      # Uncomment if Docker denies access to /var/run/docker.sock:
+      # FLOCI_RUN_AS_ROOT: "true"
+    volumes:
+      # Required so Floci can spawn real Valkey containers
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Verify Floci's persistence mount path & env flag in your image docs
+      - floci_data:/app/data
+    networks:
+      - redir-net
+
   postgres:
-    image: postgres:18.4
+    image: postgres:18
     container_name: redir-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${DB_NAME}
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-redir_db}
+      POSTGRES_USER: ${POSTGRES_USER:-redir_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-redir_password}
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "5400:5432"
     volumes:
+      # Postgres 18 stores PGDATA under /var/lib/postgresql/18/docker
       - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER:-redir_user} -d $${POSTGRES_DB:-redir_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - redir-net
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: redir-backend
+    restart: unless-stopped
+    depends_on:
+      floci:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    # volumes:
+    #   - ./certs:/certs:ro  # Uncomment when mounting floci-truststore.jks for TLS
+    networks:
+      - redir-net
 
 volumes:
   postgres_data:
+  floci_data:
+
+networks:
+  redir-net:
+    # Explicit name avoids project prefixing (must match FLOCI_SERVICES_DOCKER_NETWORK)
+    name: redir-net
+    driver: bridge

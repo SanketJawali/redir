@@ -15,5 +15,5 @@ RUN useradd --system --uid 10001 --create-home app
 COPY --from=build --chown=app:app /workspace/target/redir-*.jar /app/app.jar
 
 USER app
-EXPOSE 8080
+EXPOSE 80
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
