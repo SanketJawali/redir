@@ -38,19 +38,20 @@ try {
     if (!data || !Array.isArray(data.codes)) {
       throw new Error('Expected JSON with a codes array');
     }
+    if (data.codes.length < 10) {
+      throw new Error(`CODES_FILE must contain at least 10 codes; found ${data.codes.length}`);
+    }
+    const codePattern = /^[a-zA-Z0-9]{7}$/;
+    for (let i = 0; i < data.codes.length; i += 1) {
+      const code = data.codes[i];
+      if (typeof code !== 'string' || !codePattern.test(code)) {
+        throw new Error(`CODES_FILE contains an invalid 7-character code at index ${i}`);
+      }
+    }
     return data.codes;
   });
 } catch (error) {
   exec.test.abort(`Unable to load CODES_FILE (${CODES_FILE}): ${error.message}`);
-}
-
-if (codes.length < 10) {
-  exec.test.abort(`CODES_FILE must contain at least 10 codes; found ${codes.length}`);
-}
-for (let i = 0; i < codes.length; i += 1) {
-  if (typeof codes[i] !== 'string' || !/^[a-zA-Z0-9]{7}$/.test(codes[i])) {
-    exec.test.abort(`CODES_FILE contains an invalid 7-character code at index ${i}`);
-  }
 }
 
 const hotCount = Math.max(1, Math.floor(codes.length * HOT_KEY_FRACTION));
